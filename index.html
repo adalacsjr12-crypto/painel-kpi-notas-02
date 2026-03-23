@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel KPI — Notas Operacionais</title>
+    <!-- Modern Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- SheetJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root {
+            --bg-body: #0a0d14;
+            --bg-panel: #131720;
+            --border-color: #1e2433;
+            --text-main: #f1f5f9;
+            --text-muted: #64748b;
+            --text-dim: #475569;
+            
+            --color-blue: #3b82f6;
+            --color-red: #fb7185;
+            --color-red-dark: #e11d48;
+            --color-green: #34d399;
+            --color-yellow: #fbbf24;
+            --color-orange: #fb923c;
+            --color-purple: #a78bfa;
+            
+            font-family: 'Inter', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 1rem 2rem 4rem 2rem;
+        }
+
+        /* Utility */
+        .flex { display: flex; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .gap-2 { gap: 0.5rem; } .gap-4 { gap: 1rem; } .gap-6 { gap: 1.5rem; }
+        .text-sm { font-size: 0.85rem; } .text-xs { font-size: 0.75rem; }
+        .font-bold { font-weight: 700; } .font-semibold { font-weight: 600; }
+        .uppercase { text-transform: uppercase; letter-spacing: 0.05em; }
+        .text-muted { color: var(--text-muted); }
+
+        /* Header */
+        .header { margin-bottom: 1.5rem; }
+        .app-icon {
+            width: 42px; height: 42px; background: #2563eb;
+            border-radius: 8px; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 15px rgba(37, 99, 235, 0.4);
+        }
+        .header-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.2rem; }
+        .header-subtitle { color: var(--text-muted); font-size: 0.8rem; font-family: 'JetBrains Mono', monospace; }
+        
+        .btn {
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border-color);
+            color: var(--text-main); padding: 0.5rem 1rem; border-radius: 6px;
+            font-size: 0.8rem; cursor: pointer; transition: 0.2s; font-family: inherit; font-weight: 500;
+        }
+        .btn:hover { background: rgba(255,255,255,0.1); }
+        .btn-live { border-color: rgba(52, 211, 153, 0.3); color: var(--color-green); background: rgba(52, 211, 153, 0.05); }
+        .btn-danger { color: var(--color-red); border-color: rgba(225, 29, 72, 0.3); background: rgba(225, 29, 72, 0.05); }
+        .btn-danger:hover { background: rgba(225, 29, 72, 0.1); box-shadow: 0 0 10px rgba(225, 29, 72, 0.2); }
+
+        /* Alert Box */
+        .alert-box {
+            background: rgba(225, 29, 72, 0.05); border: 1px solid rgba(225, 29, 72, 0.2);
+            border-radius: 10px; padding: 1rem 1.5rem; margin-bottom: 2rem;
+            display: flex; gap: 1rem; align-items: center;
+        }
+        .alert-box-icon { font-size: 1.5rem; }
+        .alert-title { font-weight: 700; color: var(--color-red); margin-bottom: 0.2rem; }
+
+        /* Section Titles */
+        .section-title {
+            font-size: 0.75rem; font-weight: 700; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.8rem; margin-top: 2rem;
+        }
+
+        /* KPI Row */
+        .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; }
+        .kpi-card {
+            background: var(--bg-panel); border: 1px solid var(--border-color);
+            border-radius: 10px; padding: 1.2rem; position: relative;
+        }
+        .kpi-card::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 3px;
+        }
+        .kpi-card.blue::before { background: var(--color-blue); box-shadow: 0 0 10px var(--color-blue); }
+        .kpi-card.green::before { background: var(--color-green); box-shadow: 0 0 10px var(--color-green); }
+        .kpi-card.red::before { background: var(--color-red); box-shadow: 0 0 10px var(--color-red); }
+        .kpi-card.orange::before { background: var(--color-orange); box-shadow: 0 0 10px var(--color-orange); }
+        .kpi-card.purple::before { background: var(--color-purple); box-shadow: 0 0 10px var(--color-purple); }
+
+        .kpi-card-title {
+            font-size: 0.75rem; color: var(--text-muted); font-weight: 700;
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;
+        }
+        .kpi-value { font-size: 2.5rem; font-weight: 800; line-height: 1.1; margin-bottom: 0.3rem; }
+        .kpi-desc { font-size: 0.75rem; color: var(--text-dim); }
+
+        /* Middle Grid */
+        .middle-grid {
+            display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-top: 1rem;
+        }
+        .panel {
+            background: var(--bg-panel); border: 1px solid var(--border-color);
+            border-radius: 10px; padding: 1.5rem; display: flex; flex-direction: column;
+        }
+        .panel-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 0.2rem; }
+        .panel-subtitle { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 1.5rem; }
+
+        .chart-wrap { position: relative; width: 100%; flex: 1; min-height: 250px; cursor: pointer; }
+
+        /* Progress List (Bottom Grid) */
+        .bottom-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1rem;
+        }
+        .prog-item { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.8rem; cursor: pointer; padding: 4px; border-radius: 6px; transition: background 0.2s; }
+        .prog-item:hover { background: rgba(255,255,255,0.05); }
+        .prog-label {
+            width: 80px; font-size: 0.75rem; font-weight: 600; color: var(--text-muted);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 0.4rem;
+        }
+        .prog-bar-bg { flex: 1; height: 6px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; pointer-events: none; }
+        .prog-bar-fill { height: 100%; border-radius: 4px; pointer-events: none; }
+        .prog-val { font-size: 0.8rem; font-weight: 700; width: 45px; text-align: right; color: var(--color-blue); pointer-events: none; }
+        .prog-pct { font-size: 0.7rem; color: var(--text-dim); width: 35px; text-align: right; pointer-events: none; }
+        
+        .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+        /* Bottom Row (Faixa Etária) */
+        .bins-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1rem; margin-top: 1rem; }
+        .bin-card {
+            background: var(--bg-panel); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 1rem; text-align: center; border-bottom: 2px solid;
+            cursor: pointer; transition: transform 0.2s, background 0.2s;
+        }
+        .bin-card:hover { transform: translateY(-3px); background: rgba(255,255,255,0.03); }
+        .bin-title { font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 0.5rem; pointer-events: none; }
+        .bin-val { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.2rem; pointer-events: none; }
+        .bin-pct { font-size: 0.7rem; color: var(--text-dim); pointer-events: none; }
+
+        /* Fix Colors for Bins */
+        .bin-card:nth-child(1) { border-bottom-color: var(--color-green); }
+        .bin-card:nth-child(1) .bin-val { color: var(--color-green); }
+        .bin-card:nth-child(2) { border-bottom-color: var(--color-blue); }
+        .bin-card:nth-child(2) .bin-val { color: var(--color-blue); }
+        .bin-card:nth-child(3) { border-bottom-color: var(--color-yellow); }
+        .bin-card:nth-child(3) .bin-val { color: var(--color-yellow); }
+        .bin-card:nth-child(4) { border-bottom-color: var(--color-orange); }
+        .bin-card:nth-child(4) .bin-val { color: var(--color-orange); }
+        .bin-card:nth-child(5) { border-bottom-color: #f97316; }
+        .bin-card:nth-child(5) .bin-val { color: #f97316; }
+        .bin-card:nth-child(6) { border-bottom-color: var(--color-red); }
+        .bin-card:nth-child(6) .bin-val { color: var(--color-red); }
+        .bin-card:nth-child(7) { border-bottom-color: var(--color-red-dark); }
+        .bin-card:nth-child(7) .bin-val { color: var(--color-red-dark); }
+
+        /* Database Table */
+        .db-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; margin-top: 3rem; }
+        .filter-reset { background: rgba(225, 29, 72, 0.15); color: var(--color-red); border: 1px solid rgba(225, 29, 72, 0.5); padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-weight: 600; display: none; transition: 0.2s; font-family: inherit;}
+        .filter-reset:hover { background: var(--color-red); color: white; }
+
+        .table-wrapper { overflow-x: auto; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; max-height: 500px;}
+        table { width: 100%; border-collapse: collapse; text-align: left; position: relative;}
+        th { background: #1a202c; color: var(--text-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; padding: 1rem; border-bottom: 1px solid var(--border-color); white-space: nowrap; position: sticky; top:0; z-index: 10;}
+        td { padding: 0.8rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.03); font-size: 0.85rem; white-space: nowrap; }
+        tbody tr.main-row { transition: background 0.2s; cursor: pointer; border-left: 2px solid transparent; }
+        tbody tr.main-row:hover { background: rgba(255, 255, 255, 0.04); }
+        tbody tr.main-row.expanded { background: rgba(59, 130, 246, 0.1); border-left-color: var(--color-blue); }
+        
+        .badge { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; font-family: 'JetBrains Mono', monospace;}
+
+    </style>
+</head>
+<body>
+
+    <input type="file" id="file-input" accept=".xlsx, .xls, .csv" style="display:none;" onchange="handleFile(event)">
+
+    <!-- Header -->
+    <header class="header flex justify-between items-center">
+        <div class="flex items-center gap-4">
+            <div class="app-icon"><i data-lucide="wrench" color="white"></i></div>
+            <div>
+                <h1 class="header-title">Painel KPI — Notas Operacionais</h1>
+                <p class="header-subtitle" id="headerInfo">0 registros - Aguardando Importação - --/--/----, --:--</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <select id="filter-mes" class="btn" onchange="processAndRender()">
+                <option value="">Todos os Meses</option>
+                <option value="01">Jan</option>
+                <option value="02">Fev</option>
+                <option value="03">Mar</option>
+                <option value="04">Abr</option>
+                <option value="05">Mai</option>
+                <option value="06">Jun</option>
+                <option value="07">Jul</option>
+                <option value="08">Ago</option>
+                <option value="09">Set</option>
+                <option value="10">Out</option>
+                <option value="11">Nov</option>
+                <option value="12">Dez</option>
+            </select>
+            <select id="filter-ano" class="btn" onchange="processAndRender()">
+                <option value="">Todos os Anos</option>
+            </select>
+            <button class="btn btn-live flex items-center gap-2"><div class="dot" style="background:var(--color-green); box-shadow: 0 0 8px var(--color-green);"></div> AO VIVO</button>
+            <button class="btn btn-danger flex items-center gap-2" id="btn-clear-cache" onclick="clearCache()" style="display:none;">
+                <i data-lucide="trash-2" width="16"></i> Limpar Dados
+            </button>
+            <button class="btn flex items-center gap-2" onclick="document.getElementById('file-input').click()">
+                <i data-lucide="folder-open" width="16"></i> Carregar Nova Base
+            </button>
+        </div>
+    </header>
+
+    <!-- Alert -->
+    <div class="alert-box">
+        <div class="alert-box-icon">🚨</div>
+        <div>
+            <div class="alert-title" id="alertTitle">0 notas em atraso - 0 classificadas como CRÍTICA</div>
+            <div class="text-xs text-muted" id="alertSub">0% das notas abertas estão vencidas — revisão recomendada</div>
+        </div>
+    </div>
+
+    <!-- KPI Row -->
+    <div class="section-title">RESUMO EXECUTIVO</div>
+    <div class="kpi-row">
+        <div class="kpi-card blue">
+            <div class="kpi-card-title">TOTAL DE REGISTROS <i data-lucide="file-text" width="14" color="var(--text-dim)"></i></div>
+            <div class="kpi-value" style="color: var(--color-blue)" id="kpi-total">0</div>
+            <div class="kpi-desc" id="kpi-total-desc">Aguardando dados...</div>
+        </div>
+        <div class="kpi-card green">
+            <div class="kpi-card-title">NOTAS ABERTAS <i data-lucide="folder" width="14" color="var(--color-yellow)"></i></div>
+            <div class="kpi-value" style="color: var(--color-green)" id="kpi-abertas">0</div>
+            <div class="kpi-desc" id="kpi-abertas-desc">0% do total de registros</div>
+        </div>
+        <div class="kpi-card red">
+            <div class="kpi-card-title">EM ATRASO <i data-lucide="alarm-clock" width="14" color="var(--color-red)"></i></div>
+            <div class="kpi-value" style="color: var(--color-red)" id="kpi-atraso">0</div>
+            <div class="kpi-desc" id="kpi-atraso-desc">0% das notas abertas</div>
+        </div>
+        <div class="kpi-card orange">
+            <div class="kpi-card-title">IDADE MÉDIA (DIAS) <i data-lucide="calendar" width="14" color="var(--text-dim)"></i></div>
+            <div class="kpi-value" style="color: var(--color-orange)" id="kpi-idade">0</div>
+            <div class="kpi-desc" id="kpi-idade-desc">Mediana: 0 dias · Máx: 0d</div>
+        </div>
+        <div class="kpi-card purple">
+            <div class="kpi-card-title">PRIORIDADE CRÍTICA <i data-lucide="alert-circle" width="14" color="var(--color-red-dark)"></i></div>
+            <div class="kpi-value" style="color: var(--color-purple)" id="kpi-critica">0</div>
+            <div class="kpi-desc" id="kpi-critica-desc">0% das notas abertas</div>
+        </div>
+    </div>
+
+    <div class="section-title">ANÁLISE TEMPORAL & DISTRIBUIÇÃO</div>
+    <div class="middle-grid">
+        <div class="panel">
+            <div class="panel-title">Tendência Mensal de Abertura</div>
+            <div class="panel-subtitle">Clique nas barras para segmentar por determinado mês.</div>
+            <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="panel">
+            <div class="panel-title">Status de Prazo</div>
+            <div class="panel-subtitle">Clique nos pedaços para filtrar a tabela.</div>
+            <div class="chart-wrap" style="display:flex; justify-content:center; align-items:center;">
+                <canvas id="doughnutChart"></canvas>
+            </div>
+            <!-- Custom HTML Legend for exact styling -->
+            <div class="flex justify-center gap-4 text-xs font-semibold" style="margin-top:1rem; color:var(--text-dim);">
+                <div class="flex items-center gap-2"><div class="dot" style="background:var(--color-red)"></div> Em atraso</div>
+                <div class="flex items-center gap-2"><div class="dot" style="background:var(--color-orange)"></div> Vence em 7d</div>
+                <div class="flex items-center gap-2"><div class="dot" style="background:var(--color-yellow)"></div> Vence em 15d</div>
+                <div class="flex items-center gap-2"><div class="dot" style="background:var(--color-green)"></div> No prazo</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section-title">INDICADORES POR CATEGORIA</div>
+    <div class="bottom-grid">
+        <div class="panel">
+            <div class="panel-title">Prioridade das Notas</div>
+            <div class="panel-subtitle">Abertas por nível de urgência</div>
+            <div id="list-prioridade" style="margin-top:1rem;"></div>
+        </div>
+        <div class="panel">
+            <div class="panel-title">Centro de Trabalho</div>
+            <div class="panel-subtitle">Volume por centro responsável</div>
+            <div id="list-centro" style="margin-top:1rem;"></div>
+        </div>
+        <div class="panel">
+            <div class="panel-title">Status do Usuário (Top 10)</div>
+            <div class="panel-subtitle">Combinações de flags mais frequentes</div>
+            <div id="list-status" style="margin-top:1rem;"></div>
+        </div>
+    </div>
+
+    <div class="section-title">FAIXA ETÁRIA DAS NOTAS ABERTAS (DIAS)</div>
+    <div class="bins-row">
+        <div class="bin-card" onclick="setFilter('faixaId', 0)"><div class="bin-title">0-15</div><div class="bin-val" id="bin-1">0</div><div class="bin-pct" id="bin-p1">0%</div></div>
+        <div class="bin-card" onclick="setFilter('faixaId', 1)"><div class="bin-title">16-30</div><div class="bin-val" id="bin-2">0</div><div class="bin-pct" id="bin-p2">0%</div></div>
+        <div class="bin-card" onclick="setFilter('faixaId', 2)"><div class="bin-title">31-60</div><div class="bin-val" id="bin-3">0</div><div class="bin-pct" id="bin-p3">0%</div></div>
+        <div class="bin-card" onclick="setFilter('faixaId', 3)"><div class="bin-title">61-90</div><div class="bin-val" id="bin-4">0</div><div class="bin-pct" id="bin-p4">0%</div></div>
+        <div class="bin-card" onclick="setFilter('faixaId', 4)"><div class="bin-title">91-180</div><div class="bin-val" id="bin-5">0</div><div class="bin-pct" id="bin-p5">0%</div></div>
+        <div class="bin-card" onclick="setFilter('faixaId', 5)"><div class="bin-title">181-365</div><div class="bin-val" id="bin-6">0</div><div class="bin-pct" id="bin-p6">0%</div></div>
+        <div class="bin-card" onclick="setFilter('faixaId', 6)"><div class="bin-title">>365</div><div class="bin-val" id="bin-7">0</div><div class="bin-pct" id="bin-p7">0%</div></div>
+    </div>
+
+    <!-- Data Table Section -->
+    <div class="db-header" id="table-section">
+        <div>
+            <div class="section-title" style="margin-top:0;">BASE DE DADOS — DETALHAMENTO</div>
+            <div class="text-xs text-muted" id="table-subtitle">Todos os registros carregados</div>
+        </div>
+        <button id="btn-reset-filter" class="filter-reset flex items-center gap-2" onclick="resetFilters()">
+            <i data-lucide="x-circle" width="14"></i> Limpar Filtro
+        </button>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Identificador (Ordem / Nota)</th>
+                    <th>Descrição / Local</th>
+                    <th>Centro</th>
+                    <th>Status Usuário</th>
+                    <th>Criação</th>
+                    <th>Idade</th>
+                    <th>Prioridade</th>
+                    <th>Prazo / Alerta</th>
+                </tr>
+            </thead>
+            <tbody id="table-body">
+                <tr><td colspan="8" style="text-align:center; color: var(--text-dim)">Nenhum dado importado.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Core App Logic -->
+    <script>
+        lucide.createIcons();
+        let chartsInstance = { bar: null, doughnut: null };
+        Chart.defaults.color = '#475569';
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.plugins.tooltip.backgroundColor = '#131720';
+        Chart.defaults.plugins.tooltip.borderColor = '#1e2433';
+        Chart.defaults.plugins.tooltip.borderWidth = 1;
+
+        // Dataset
+        let globalData = [];
+        let openData = [];
+        const CACHE_KEY = "kpi_painel_sap_data";
+        const CACHE_INFO = "kpi_painel_sap_info";
+
+        // Mapeamento extra de chaves (Normalizador Supremo)
+        // Isso resolve bugs de espaços extras, minúsculas, etc. gerados no Export SAP
+        function normalizeKey(str) {
+            return String(str||'').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        }
+
+        // Parse robusto de data DD/MM/YYYY ou nativo
+        function parseDataBR(val) {
+            if(!val) return null;
+            if(val instanceof Date && !isNaN(val)) return val;
+            const str = String(val).trim();
+            const partes = str.split(/[\/\- \.]/);
+            if(partes.length >= 3) {
+                let d = parseInt(partes[0], 10), m = parseInt(partes[1], 10) - 1, y = parseInt(partes[2], 10);
+                if(y < 100) y += 2000;
+                if(d>0 && d<=31 && m>=0 && m<=11 && y>2000) return new Date(y, m, d);
+            }
+            return null;
+        }
+
+        // Filtro Global
+        let activeFilters = { mesStr: null, prazo: null, prioLevel: null, centro: null, statusUser: null, faixaId: null };
+
+        // --- EXCEL UPLOAD ---
+        function handleFile(event) {
+            const file = event.target.files[0];
+            if(!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    // Pega o json padronizado
+                    const jsonRaw = XLSX.utils.sheet_to_json(sheet, {raw: false, dateNF: "dd/mm/yyyy", defval: ""});
+                    
+                    if(!jsonRaw.length) return alert("A planilha selecionada aparenta estar vazia ou ter formatação inválida.");
+
+                    // Normalizando as chaves do objeto para matar problemas de cabeçalhos SAP errados
+                    const json = jsonRaw.map(r => {
+                        let nr = {};
+                        for(let k in r) nr[normalizeKey(k)] = r[k];
+                        nr._rawOriginal = r;
+                        return nr;
+                    });
+
+                    const hoje = new Date();
+                    hoje.setHours(0,0,0,0);
+
+                    // Mapeamento de colunas usando chaves formatadas (.normalize)
+                    globalData = json.map(row => {
+                        let obj = {};
+                        
+                        // Tentativas diversas para Ordem e Nota
+                        let rawOrdem = row['ordem'] || row['ordem de manutencao'] || '';
+                        let rawNota = row['nota'] || row['nota pm'] || row['nota de manutencao'] || '';
+                        
+                        // Descrição do local / texto
+                        let rawDesc = row['descricao'] || row['texto breve'] || row['local de instalacao'] || '';
+                        
+                        // Centros
+                        let rawCentro = row['centro trab.respons.'] || row['centro de manutencao'] || row['centro trab.'] || row['centro principal'] || 'N/A';
+                        
+                        // Status
+                        let rawStatusUser = row['status usuario'] || row['status do usuario'] || '';
+                        let rawStatusSys = row['status do sistema'] || '';
+
+                        // Datas
+                        let rawCria = row['criado em'] || row['data da nota'] || row['criado a'] || '';
+                        let rawConc = row['conclusao desejada'] || row['data fim'] || row['data de terminio'] || '';
+
+                        // Inserindo no objeto oficial
+                        obj.ordem = String(rawOrdem).trim();
+                        obj.nota = String(rawNota).trim();
+                        obj.desc = String(rawDesc).trim();
+                        if(!obj.desc) obj.desc = "Sem descrição / Local não informado";
+                        
+                        obj.centro = String(rawCentro).trim().toUpperCase();
+                        
+                        let sUser = String(rawStatusUser).trim().toUpperCase();
+                        let sSys = String(rawStatusSys).trim().toUpperCase();
+                        obj.statusUser = sUser || "N/A";
+                        obj.statusSys = sSys;
+
+                        obj.isClosed = sSys.includes('ENC') || sSys.includes('CONC') || sSys.includes('TECO');
+
+                        let dtCriado = parseDataBR(rawCria);
+                        let dtConclusao = parseDataBR(rawConc);
+
+                        obj.rawOriginal = row._rawOriginal;
+                        obj.idade = 0;
+                        if(dtCriado) {
+                            let diff = Math.floor((hoje - dtCriado) / (1000 * 60 * 60 * 24));
+                            obj.idade = diff >= 0 ? diff : 0;
+                            let mm = (dtCriado.getMonth()+1).toString().padStart(2, '0');
+                            let yy = dtCriado.getFullYear().toString().slice(-2);
+                            obj.mesStr = `${mm}/${yy}`; // Key for Bar Chart
+                            obj.dataStr = `${dtCriado.getDate().toString().padStart(2,'0')}/${mm}/${dtCriado.getFullYear()}`;
+                            obj.dtRaw = dtCriado.getTime(); // Salva como ms pro JSON.stringify engolir sem bugs
+                        } else obj.mesStr = "N/D";
+
+                        obj.prazo = "NO PRAZO";
+                        if(dtConclusao && !obj.isClosed) {
+                            let diff = Math.floor((dtConclusao - hoje) / (1000 * 60 * 60 * 24));
+                            if(diff < 0) obj.prazo = "ATRASO";
+                            else if(diff <= 7) obj.prazo = "VENCE_7D";
+                            else if(diff <= 15) obj.prazo = "VENCE_15D";
+                        } else if(!obj.isClosed) {
+                            if(obj.idade > 30) obj.prazo = "ATRASO";
+                            else if(obj.idade > 15) obj.prazo = "VENCE_15D";
+                        }
+
+                        obj.prioLevel = "BAIXA"; // Default
+                        if(sUser.includes('CRÍT') || sUser.includes('CRIT')) obj.prioLevel = "CRÍTICA";
+                        else if(sUser.includes('URGT') || sUser.includes('URG') || sUser.includes('ALTA')) obj.prioLevel = "ALTA";
+                        else if(sUser.includes('MED') || sUser.includes('MÉD')) obj.prioLevel = "MÉDIA";
+
+                        return obj;
+                    });
+
+                    const nowStr = new Date().toLocaleString('pt-BR');
+                    const headerInfo = `${json.length} registros · Base Importada: ${file.name} · Atualizado em: ${nowStr}`;
+                    document.getElementById('headerInfo').innerText = headerInfo;
+
+                    // == SALVANDO NA MEMÓRIA LOCAL (CACHE) ==
+                    saveToLocalStorage(globalData, headerInfo);
+                    populateYearFilter();
+
+                    Object.keys(activeFilters).forEach(k => activeFilters[k] = null);
+                    processAndRender(); // Update KPI with new data
+                    document.getElementById('file-input').value = ""; // limpa o uploader
+                    
+                } catch(error) {
+                    console.error("Erro Excel:", error);
+                    alert("Erro ao ler colunas do Excel. Verifique o console.");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        const fmt = (n) => n.toLocaleString('pt-BR');
+
+        // Main Rendering Pipeline
+        function processAndRender() {
+            let mesVal = document.getElementById('filter-mes') ? document.getElementById('filter-mes').value : "";
+            let anoVal = document.getElementById('filter-ano') ? document.getElementById('filter-ano').value : "";
+
+            let currentGlobalData = globalData;
+            if (mesVal || anoVal) {
+                // Ao utilizar um filtro global, os filtros de gráficos e sub-ítens são limpos
+                Object.keys(activeFilters).forEach(k => activeFilters[k] = null);
+                
+                currentGlobalData = currentGlobalData.filter(d => {
+                    if (!d.mesStr || d.mesStr === "N/D") return false;
+                    let arr = d.mesStr.split('/');
+                    if(arr.length < 2) return false;
+                    let m = arr[0];
+                    let y = arr[1];
+                    let fullY = "20" + y;
+                    if(mesVal && m !== mesVal) return false;
+                    if(anoVal && fullY !== anoVal) return false;
+                    return true;
+                });
+            }
+
+            const totalRecords = currentGlobalData.length;
+            const closed = currentGlobalData.filter(d => d.isClosed).length;
+            openData = currentGlobalData.filter(d => !d.isClosed);
+            const totalOpen = openData.length > 0 ? openData.length : totalRecords; 
+            if(openData.length === 0) openData = currentGlobalData; // Fallback so we don't have empty screens when base rules are different
+
+            // Calc KPIs based on openData
+            const atraso = openData.filter(d => d.prazo === 'ATRASO').length;
+            const atrasoPct = totalOpen > 0 ? ((atraso/totalOpen)*100).toFixed(1) : 0;
+            const criticas = openData.filter(d => d.prioLevel === 'CRÍTICA' || d.prioLevel === 'ALTA').length;
+            const criticasReal = openData.filter(d => d.prioLevel === 'CRÍTICA').length;
+            const sumC = criticasReal > 0 ? criticasReal : criticas;
+            const critPct = totalOpen > 0 ? ((sumC/totalOpen)*100).toFixed(1) : 0;
+
+            let idades = openData.map(d => d.idade || 0).sort((a,b)=>a-b);
+            let ageSum = idades.reduce((a,b)=>a+b, 0);
+            let avgAge = totalOpen > 0 ? (ageSum/totalOpen).toFixed(1) : 0;
+
+            // DOM Updates KPIs
+            document.getElementById('alertTitle').innerText = `${fmt(atraso)} notas em atraso - ${fmt(sumC)} classificadas como críticas/altas`;
+            document.getElementById('alertSub').innerHTML = `<b>${atrasoPct}%</b> das notas abertas estão vencidas — revisão imediata recomendada`;
+
+            document.getElementById('kpi-total').innerText = fmt(totalRecords);
+            document.getElementById('kpi-total-desc').innerText = `${fmt(openData.length)} abertas · ${fmt(closed)} concluídas`;
+            
+            document.getElementById('kpi-abertas').innerText = fmt(totalOpen);
+            document.getElementById('kpi-abertas-desc').innerText = `${totalRecords > 0 ? ((totalOpen/totalRecords)*100).toFixed(1) : 0}% do total de registros`;
+
+            document.getElementById('kpi-atraso').innerText = fmt(atraso);
+            document.getElementById('kpi-atraso-desc').innerText = `${atrasoPct}% das notas abertas`;
+
+            document.getElementById('kpi-idade').innerText = avgAge;
+            document.getElementById('kpi-idade-desc').innerText = `Mediana: ${idades.length>0?idades[Math.floor(idades.length/2)]:0} dias`;
+
+            document.getElementById('kpi-critica').innerText = fmt(sumC);
+            document.getElementById('kpi-critica-desc').innerText = `${critPct}% das notas abertas`;
+
+            // Bins
+            let bins = [0,0,0,0,0,0,0];
+            idades.forEach(id => {
+                if(id <= 15) bins[0]++;
+                else if(id <= 30) bins[1]++;
+                else if(id <= 60) bins[2]++;
+                else if(id <= 90) bins[3]++;
+                else if(id <= 180) bins[4]++;
+                else if(id <= 365) bins[5]++;
+                else bins[6]++;
+            });
+            bins.forEach((v, i) => {
+                document.getElementById(`bin-${i+1}`).innerText = fmt(v);
+                let pct = totalOpen > 0 ? ((v/totalOpen)*100).toFixed(1) : 0;
+                document.getElementById(`bin-p${i+1}`).innerText = `${pct}%`;
+            });
+
+            // Trend Chart
+            let mCount = {};
+            openData.forEach(d => { if(d.mesStr && d.mesStr !== "N/D") mCount[d.mesStr] = (mCount[d.mesStr]||0)+1; });
+            let sortedKeys = Object.keys(mCount).sort((a,b) => {
+                let [m1,y1] = a.split('/'); let [m2,y2] = b.split('/');
+                return new Date(2000+parseInt(y1), m1-1) - new Date(2000+parseInt(y2), m2-1);
+            });
+            let vals = sortedKeys.map(k => mCount[k]);
+            
+            let sortedVals = [...vals].sort((a,b)=>b-a);
+            let threshold = sortedVals.length > 3 ? sortedVals[2] : 0;
+            let bgColors = vals.map(v => v >= threshold && v > 0 ? '#fb7185' : '#3b82f6');
+
+            if(chartsInstance.bar) chartsInstance.bar.destroy();
+            chartsInstance.bar = new Chart(document.getElementById('barChart'), {
+                type: 'bar',
+                data: {
+                    labels: sortedKeys,
+                    datasets: [{ data: vals, backgroundColor: bgColors, borderRadius: 4 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    onClick: (e, act) => {
+                        if(act.length>0){
+                            let mes = sortedKeys[act[0].index];
+                            setFilter('mesStr', mes);
+                        }
+                    },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: '#1e2433' }, beginAtZero: true },
+                        x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+
+            // Doughnut Chart
+            let st = { 'ATRASO':0, 'VENCE_7D':0, 'VENCE_15D':0, 'NO PRAZO':0 };
+            openData.forEach(d => { if(st[d.prazo]!==undefined) st[d.prazo]++; });
+            
+            if(chartsInstance.doughnut) chartsInstance.doughnut.destroy();
+            chartsInstance.doughnut = new Chart(document.getElementById('doughnutChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Em atraso', 'Vence em 7d', 'Vence em 15d', 'No prazo'],
+                    mappingKeys: ['ATRASO', 'VENCE_7D', 'VENCE_15D', 'NO PRAZO'], 
+                    datasets: [{
+                        data: [st['ATRASO'], st['VENCE_7D'], st['VENCE_15D'], st['NO PRAZO']],
+                        backgroundColor: ['#fb7185', '#fb923c', '#fbbf24', '#34d399'],
+                        borderWidth: 0, hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, cutout: '65%',
+                    onClick: (e, act) => {
+                        if(act.length>0){
+                            let idx = act[0].index;
+                            setFilter('prazo', chartsInstance.doughnut.data.mappingKeys[idx]);
+                        }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+
+            // Update Progress Lists
+            const renderList = (divId, dataObj, colorMap, objKey, maxItems=10) => {
+                const arr = Object.keys(dataObj).map(k => ({name:k, val:dataObj[k]})).sort((a,b)=>b.val - a.val).slice(0,maxItems);
+                if(!arr.length) { document.getElementById(divId).innerHTML=''; return; }
+                const maxV = arr[0].val;
+                let html = '';
+                arr.forEach(item => {
+                    let w = ((item.val/maxV)*100);
+                    let color = colorMap[item.name] || '#3b82f6';
+                    let pct = ((item.val/totalOpen)*100).toFixed(1);
+                    // Add click event for filtering
+                    html += `
+                        <div class="prog-item" onclick="setFilter('${objKey}', '${item.name}')">
+                            <div class="prog-label" title="${item.name}">
+                                ${colorMap[item.name] ? `<div class="dot" style="background:${color}"></div>` : ''} 
+                                ${item.name}
+                            </div>
+                            <div class="prog-bar-bg"><div class="prog-bar-fill" style="width:${w}%; background:${color};"></div></div>
+                            <div class="prog-val">${fmt(item.val)}</div>
+                            <div class="prog-pct">${pct}%</div>
+                        </div>
+                    `;
+                });
+                document.getElementById(divId).innerHTML = html;
+            };
+
+            let prioCounts = {}; openData.forEach(d => { prioCounts[d.prioLevel] = (prioCounts[d.prioLevel]||0)+1 });
+            let pColors = {'CRÍTICA':'#a78bfa', 'ALTA':'#fb7185', 'MÉDIA':'#fbbf24', 'BAIXA':'#34d399'};
+            renderList('list-prioridade', prioCounts, pColors, 'prioLevel', 4);
+
+            let cxCounts = {}; openData.forEach(d => cxCounts[d.centro] = (cxCounts[d.centro]||0)+1);
+            let cColors = {}; let topC = Object.keys(cxCounts).sort((a,b)=>cxCounts[b]-cxCounts[a]);
+            if(topC[0]) cColors[topC[0]] = '#3b82f6'; if(topC[1]) cColors[topC[1]] = '#34d399'; 
+            if(topC[2]) cColors[topC[2]] = '#a78bfa'; if(topC[3]) cColors[topC[3]] = '#fb923c'; 
+            renderList('list-centro', cxCounts, cColors, 'centro', 7);
+
+            let sCounts = {}; openData.forEach(d => sCounts[d.statusUser] = (sCounts[d.statusUser]||0)+1);
+            renderList('list-status', sCounts, {}, 'statusUser', 10);
+            
+            updateDatabaseTable();
+        }
+
+        function populateYearFilter() {
+            let anos = new Set();
+            globalData.forEach(d => {
+                if(d.mesStr && d.mesStr !== "N/D") {
+                    let y = d.mesStr.split('/')[1];
+                    if (y) anos.add("20" + y);
+                }
+            });
+            let selectBox = document.getElementById('filter-ano');
+            if(!selectBox) return;
+            let currentVal = selectBox.value;
+            selectBox.innerHTML = '<option value="">Todos os Anos</option>';
+            Array.from(anos).sort().forEach(a => {
+                let opt = document.createElement('option');
+                opt.value = a;
+                opt.innerText = a;
+                selectBox.appendChild(opt);
+            });
+            if(Array.from(anos).includes(currentVal)) selectBox.value = currentVal;
+        }
+
+        // --- DOM Storage ---
+        function saveToLocalStorage(dataObj, headerStr) {
+            try {
+                // To avoid quota errors, limit chunks if needed, but 2000 lines should be ~ 800KB max. Quota is 5MB.
+                localStorage.setItem(CACHE_KEY, JSON.stringify(dataObj));
+                localStorage.setItem(CACHE_INFO, headerStr);
+                document.getElementById('btn-clear-cache').style.display = 'flex';
+            } catch(e) {
+                console.warn('DOM Local Storage full. Data will perish on reload.', e);
+            }
+        }
+
+        function clearCache() {
+            localStorage.removeItem(CACHE_KEY);
+            localStorage.removeItem(CACHE_INFO);
+            document.getElementById('btn-clear-cache').style.display = 'none';
+            loadDemoData(); // Returns to default visuals
+        }
+
+        // --- FILTER ENGINE ---
+        function setFilter(key, value) {
+            if(activeFilters[key] === value) { activeFilters[key] = null; } 
+            else { Object.keys(activeFilters).forEach(k => activeFilters[k] = null); activeFilters[key] = value; }
+            updateDatabaseTable();
+            document.getElementById('table-section').scrollIntoView({ behavior: 'smooth' }); 
+        }
+
+        function resetFilters() {
+            Object.keys(activeFilters).forEach(k => activeFilters[k] = null);
+            let mesEl = document.getElementById('filter-mes');
+            let anoEl = document.getElementById('filter-ano');
+            let needsRender = false;
+            
+            if(mesEl && mesEl.value !== "") { mesEl.value = ""; needsRender = true; }
+            if(anoEl && anoEl.value !== "") { anoEl.value = ""; needsRender = true; }
+            
+            if (needsRender) {
+                processAndRender();
+            } else {
+                updateDatabaseTable();
+            }
+        }
+
+        function getFilteredRecords() {
+            return openData.filter(d => {
+                if(activeFilters.mesStr && d.mesStr !== activeFilters.mesStr) return false;
+                if(activeFilters.prazo && d.prazo !== activeFilters.prazo) return false;
+                if(activeFilters.prioLevel && d.prioLevel !== activeFilters.prioLevel) return false;
+                if(activeFilters.centro && d.centro !== activeFilters.centro) return false;
+                if(activeFilters.statusUser && d.statusUser !== activeFilters.statusUser) return false;
+                if(activeFilters.faixaId !== null) {
+                    let id = d.idade || 0;
+                    let f = activeFilters.faixaId;
+                    if(f===0 && id > 15) return false;
+                    if(f===1 && (id <= 15 || id > 30)) return false;
+                    if(f===2 && (id <= 30 || id > 60)) return false;
+                    if(f===3 && (id <= 60 || id > 90)) return false;
+                    if(f===4 && (id <= 90 || id > 180)) return false;
+                    if(f===5 && (id <= 180 || id > 365)) return false;
+                    if(f===6 && id <= 365) return false;
+                }
+                return true;
+            });
+        }
+
+        function updateDatabaseTable() {
+            let fd = getFilteredRecords();
+            let tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+
+            let globalMes = document.getElementById('filter-mes') ? document.getElementById('filter-mes').value : "";
+            let globalAno = document.getElementById('filter-ano') ? document.getElementById('filter-ano').value : "";
+            let hasFilter = Object.values(activeFilters).some(v => v !== null) || globalMes !== "" || globalAno !== "";
+            
+            document.getElementById('btn-reset-filter').style.display = hasFilter ? 'flex' : 'none';
+            document.getElementById('table-subtitle').innerHTML = hasFilter 
+                ? `<span style="color:var(--color-yellow)">Filtro Ativo: Exibindo ${fd.length} resultados anexados ao segmento da pesquisa.</span>` 
+                : `${fd.length} notas processadas prontas em cache.`;
+
+            if(!fd.length) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 2rem; color:var(--text-muted)">Nenhuma correlação encontrada.</td></tr>`;
+                return;
+            }
+
+            fd.slice(0, 150).forEach((row, idx) => {
+                let badgeColor = 'var(--text-dim)', badgeBg = 'transparent';
+                if(row.prazo === 'ATRASO') { badgeColor = 'var(--color-red)'; badgeBg = 'rgba(251, 113, 133, 0.1)'; }
+                if(row.prazo === 'VENCE_7D') { badgeColor = 'var(--color-orange)'; badgeBg = 'rgba(251, 146, 60, 0.1)'; }
+                if(row.prazo === 'VENCE_15D') { badgeColor = 'var(--color-yellow)'; badgeBg = 'rgba(251, 191, 36, 0.1)'; }
+                if(row.prazo === 'NO PRAZO') { badgeColor = 'var(--color-green)'; badgeBg = 'rgba(52, 211, 153, 0.1)'; }
+
+                let idText = (row.ordem && row.ordem !== '-' && row.ordem !== 'undefined') ? row.ordem : row.nota;
+                if(!idText || idText.trim() === '') idText = '?';
+
+                let tr = document.createElement('tr');
+                tr.className = 'main-row';
+                tr.title = "Clique para expandir os dados do Excel";
+                tr.onclick = function() {
+                    let d = document.getElementById('det-' + idx);
+                    if(d.style.display === 'none') {
+                        d.style.display = 'table-row';
+                        tr.classList.add('expanded');
+                    } else {
+                        d.style.display = 'none';
+                        tr.classList.remove('expanded');
+                    }
+                };
+
+                tr.innerHTML = `
+                    <td style="color: var(--text-main); font-family: 'JetBrains Mono', monospace; font-size: 0.9rem;">${idText}</td>
+                    <td style="max-width:300px; text-overflow:ellipsis; overflow:hidden;" title="${row.desc}">${row.desc}</td>
+                    <td>${row.centro}</td>
+                    <td style="color:var(--text-muted); font-size:0.75rem;">${row.statusUser}</td>
+                    <td>${row.dataStr || '-'}</td>
+                    <td style="font-family:'JetBrains Mono', monospace; font-weight:700;">${row.idade}d</td>
+                    <td style="font-weight:600;">${row.prioLevel}</td>
+                    <td><span class="badge" style="color:${badgeColor}; border: 1px solid ${badgeColor}; background: ${badgeBg}">${row.prazo.replace("_"," ")}</span></td>
+                `;
+                tbody.appendChild(tr);
+
+                let trDet = document.createElement('tr');
+                trDet.id = 'det-' + idx;
+                trDet.style.display = 'none';
+                
+                let rawKeys = row.rawOriginal ? Object.keys(row.rawOriginal) : [];
+                let gridHtml = rawKeys.map(k => {
+                    let v = row.rawOriginal[k];
+                    return `<div style="background: rgba(255,255,255,0.02); padding: 0.5rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color);">
+                        <div style="font-size:0.65rem; color:var(--text-dim); text-transform:uppercase; font-weight:700; margin-bottom:0.2rem;">${k}</div>
+                        <div style="font-size:0.8rem; color:var(--text-main); font-family: 'JetBrains Mono', monospace; word-break: break-all;">${v !== undefined && v !== null && v !== '' ? v : '-'}</div>
+                    </div>`;
+                }).join('');
+
+                trDet.innerHTML = `
+                    <td colspan="8" style="padding: 0; border-bottom: 2px solid var(--border-color);">
+                        <div style="padding: 1.5rem; border-left: 3px solid var(--color-blue); margin-left: 1rem; margin-bottom: 1rem;">
+                            <div class="flex items-center gap-2 mb-4" style="color:var(--color-blue); font-size: 0.75rem; font-weight:700; text-transform:uppercase;">
+                                <i data-lucide="database" width="14"></i> EXTRATO COMPLETO (S.A.P)
+                            </div>
+                            <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.8rem;">
+                                ${gridHtml || '<div style="color:var(--text-dim); font-size:0.8rem;">Nenhum dado extra.</div>'}
+                            </div>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(trDet);
+            });
+            window.lucide && lucide.createIcons();
+        }
+
+        function loadDemoData() {
+            let mData = [];
+            let mos = ['04/24','07/24','09/24','10/24','11/24','12/24','01/25','02/25','03/25','04/25','05/25','06/25','07/25','08/25','09/25','10/25','11/25','12/25','01/26','02/26','03/26'];
+            let vols = [0,0,0,0,38,50,0,2,3,4,8,12,38,20,44,115,135,210,430,280,450];
+            mos.forEach((m,idx) => {
+                for(let i=0; i<vols[idx]; i++){
+                    let [mo,yr] = m.split('/'); let dataReal = new Date(2000+parseInt(yr), parseInt(mo)-1, 15);
+                    let prio = Math.random() < 0.78 ? 'CRÍTICA' : (Math.random() < 0.5 ? 'BAIXA' : 'MÉDIA');
+                    let ct = Math.random() < 0.7 ? 'CPMMCI1' : (Math.random() < 0.5 ? 'CPMMEL1' : 'CPMMCR1');
+                    let su = Math.random() < 0.4 ? 'ACTO ORDO' : 'ACTO';
+                    let prazoMode = Math.random() < 0.8 ? 'ATRASO' : 'NO PRAZO';
+                    mData.push({ 
+                        rawOriginal: { 'Ordem de Manutenção': '', 'Nota PM': `20${yr}${Math.floor(Math.random()*10000)}`, 'Texto breve': "Exemplo de Manutenção", 'Criador': 'Fulano', 'Centro trab.respons.': ct, 'Status sistema': 'LIBE' },
+                        isClosed: false, prazo: prazoMode,
+                        dataStr: `${dataReal.getDate().toString().padStart(2,'0')}/${mo}/20${yr}`, dtRaw: dataReal.getTime(), desc: "Exemplo de Manutenção - Preview sem Persistência",
+                        nota: `20${yr}${Math.floor(Math.random()*10000)}`, ordem: '',
+                        idade: Math.floor(Math.random()*400), prioLevel: prio, centro: ct, 
+                        statusUser: su, mesStr: m
+                    });
+                }
+            });
+            globalData = mData;
+            document.getElementById('headerInfo').innerText = "Dashboard Demo - Você ainda não fez nenhum upload (Aguardando Base do Usuario)";
+            populateYearFilter();
+            processAndRender();
+        }
+
+        // --- LIFECYCLE ---
+        window.onload = () => {
+            let cacheStr = localStorage.getItem(CACHE_KEY);
+            if(cacheStr) {
+                try {
+                    globalData = JSON.parse(cacheStr);
+                    let hText = localStorage.getItem(CACHE_INFO);
+                    document.getElementById('headerInfo').innerText = hText ? hText + " (Restaurado da Sessão)" : "Dados recuperados com sucesso";
+                    document.getElementById('btn-clear-cache').style.display = 'flex';
+                    populateYearFilter();
+                    processAndRender();
+                } catch(e) { console.error("Cache corrompido.", e); loadDemoData(); }
+            } else {
+                loadDemoData();
+            }
+        };
+
+    </script>
+</body>
+</html>
